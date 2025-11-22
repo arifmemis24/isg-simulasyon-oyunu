@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>YG İSG Manevra Simülasyonu (NİHAİ: v10)</title>
+    <style>
+        /* CSS DÜZELTMELERİ: KADRAJ SORUNUNU ÇÖZMEK İÇİN GÜNCELLENDİ */
+        body { 
+            font-family: 'Arial', sans-serif; 
+            background-color: #f4f4f9; 
+            color: #333; 
+            margin: 0; 
+            padding: 20px; /* Üst ve alt boşluk ekledik */
+            display: flex; 
+            justify-content: center; 
+            align-items: center; 
+            min-height: 100vh; 
+            overflow-y: auto; /* Dikey kaydırmaya izin verdik */
+        }
+        
+        .game-container {
+            position: relative;
+            width: 900px; 
+            height: 650px; /* Yüksekliği 50px artırarak alt kısmı açtık */
+            border: 2px solid #555;
+            box-shadow: 0 8px 16px rgba(0,0,0,0.2);
+            border-radius: 10px;
+            overflow: hidden; 
+        }
+
+        #sim-image {
+            width: 100%;
+            height: 100%;
+            object-fit: cover; 
+            display: block;
+        }
+
+        /* Hotspotlar (Etkileşim Alanları) */
+        .hotspot {
+            position: absolute;
+            background-color: rgba(255, 193, 7, 0.7); /* Sarı (İkaz/Toplama) */
+            border: 1px solid rgba(255, 193, 7, 0.9);
+            cursor: pointer;
+            border-radius: 5px;
+            color: #333;
+            font-size: 14px;
+            font-weight: bold;
+            text-align: center;
+            line-height: 1.2;
+            padding: 8px;
+            box-sizing: border-box; 
+            transition: background-color 0.2s;
+            z-index: 50; 
+        }
+        .hotspot:hover {
+            background-color: rgba(255, 193, 7, 1);
+        }
+        .hotspot.hidden {
+            display: none !important;
+        }
+        .manevra-hotspot {
+            background-color: rgba(0, 123, 255, 0.6); /* Mavi (Manevra) */
+            color: white;
+            z-index: 60; 
+        }
+        .manevra-hotspot:hover {
+            background-color: rgba(0, 123, 255, 0.9);
+        }
+
+        /* Hotspotların Konumları (Görsel ve Kadraj Uyumlu) */
+        /* TEK İSG EKİPMAN TOPLAMA ALANI */
+        #hotspot-ekipman-al { 
+            bottom: 50px; /* Butonu 50px yukarı taşıdık */
+            left: 350px; 
+            width: 200px; 
+            height: 40px; 
+        } 
+        
+        /* Manevra Alanları (Kollar) */
+        #hotspot-ya-kol { top: 320px; left: 260px; width: 80px; height: 35px; } 
+        #hotspot-toprak-kol { top: 355px; left: 260px; width: 80px; height: 35px; } 
+        #hotspot-kesici-kol { top: 320px; left: 620px; width: 80px; height: 35px; } 
+
+
+        /* Durum ve Log Alanları */
+        .ui-panel {
+            position: absolute;
+            background-color: rgba(255, 255, 255, 0.9);
+            padding: 10px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            z-index: 100;
+        }
+
+        #status-panel {
+            top: 10px;
+            left: 10px;
+            width: 200px;
+        }
+
+        #log-area {
+            top: 10px; 
+            right: 10px; 
+            width: 300px;
+            max-width: 300px;
+            height: 100px;
+            overflow-y: auto;
+            border: 1px solid #ccc;
+            padding: 5px;
+        }
+
+        .log-message { margin-top: 5px; padding: 5px; border-radius: 3px; font-weight: bold; }
+        .log-success { background-color: #d4edda; color: #155724; border-color: #c3e6cb; }
+        .log-error { background-color: #f8d7da; color: #721c24; border-color: #f5c6cb; }
+        .log-info { background-color: #e2e3e5; color: #383d41; border-color: #d6d8db; }
+    </style>
+</head>
+<body>
+
+    <div class="game-container" id="gameContainer">
+        
+        <img id="sim-image" src="isg_arka_plan.png" alt="Yüksek Gerilim İSG Simülasyon Görseli">
+
+        <div id="hotspot-ekipman-al" class="hotspot" onclick="ekipmanlariGiymeyiDene()">EKİPMANLARI GİY / HALIYI SER</div>
+        
+        <div id="hotspot-ya-kol" class="hotspot manevra-hotspot hidden" onclick="yukAyiriciyiAcmayiDene()">Yük Ayırıcısı</div>
+        <div id="hotspot-toprak-kol" class="hotspot manevra-hotspot hidden" onclick="topraklamayiKapatmayiDene()">Topraklama</div>
+        <div id="hotspot-kesici-kol" class="hotspot manevra-hotspot hidden" onclick="kesiciyiAcmayiDene()">Kesici</div>
+        
+        
+        <div id="status-panel" class="ui-panel">
+            <h3>Durum</h3>
+            <p>Eldiven: <strong id="invEldiven">Yok</strong></p>
+            <p>Halı: <strong id="invHali">Yok</strong></p>
+            <p>Baret: <strong id="invBaret">Yok</strong></p>
+            <hr style="margin: 5px 0;">
+            <p>YA: <strong id="statusYA">Kapalı</strong></p>
+            <p>Kesici: <strong id="statusKesici">Kapalı</strong></p>
+            <p>Topraklama: <strong id="statusToprak">Açık</strong></p>
+        </div>
+
+        <div id="log-area" class="ui-panel">
+            <div class="log-message log-info">Oyun Başladı! Manevraya başlamadan önce İSG ekipmanlarını giymelisiniz.</div>
+        </div>
+    </div>
+
+    <script>
+        // OYUN DURUMLARI (Tümü başlangıçta Yok)
+        let izoleEldivenVar = false; 
+        let yerdeIzoleHaliSerili = false;
+        let baretVar = false; 
+        
+        let yukAyiriciKonumu = "KAPALI"; 
+        let kesiciKonumu = "KAPALI"; 
+        let topraklamaKonumu = "AÇIK"; 
+
+
+        // GÖRSEL VE BUTON GÜNCELLEME FONKSİYONU
+        function updateVisuals(isEkipli) {
+            const imageElement = document.getElementById('sim-image');
+            const ekipmanButton = document.getElementById('hotspot-ekipman-al');
+            const manevraButtons = [
+                document.getElementById('hotspot-ya-kol'),
+                document.getElementById('hotspot-toprak-kol'),
+                document.getElementById('hotspot-kesici-kol')
+            ];
+
+            if (isEkipli) {
+                // Ekipli görsele geçiş (isg_arka_plan_v2.png)
+                imageElement.src = 'isg_arka_plan_v2.png';
+                ekipmanButton.classList.add('hidden'); // Ekipman butonu gizlenir
+                manevraButtons.forEach(btn => btn.classList.remove('hidden')); // Manevra butonları gösterilir
+            } else {
+                // Ekipsiz görsele geçiş (isg_arka_plan.png)
+                imageElement.src = 'isg_arka_plan.png';
+                ekipmanButton.classList.remove('hidden'); 
+                manevraButtons.forEach(btn => btn.classList.add('hidden')); 
+            }
+        }
+        
+        // GENEL UI GÜNCELLEMESİ
+        function updateUI() {
+            // Envanter Durumu Güncelleme
+            document.getElementById('invEldiven').textContent = izoleEldivenVar ? 'TAKILI' : 'Yok';
+            document.getElementById('invHali').textContent = yerdeIzoleHaliSerili ? 'SERİLİ' : 'Yok';
+            document.getElementById('invBaret').textContent = baretVar ? 'TAKILI' : 'Yok';
+
+            // Manevra Durumu Güncelleme
+            document.getElementById('statusYA').textContent = yukAyiriciKonumu;
+            document.getElementById('statusKesici').textContent = kesiciKonumu;
+            document.getElementById('statusToprak').textContent = topraklamaKonumu;
+
+            // Manevra butonlarının rengini durumlarına göre ayarla
+            document.getElementById('hotspot-ya-kol').style.backgroundColor = yukAyiriciKonumu === 'AÇIK' ? 'rgba(40, 167, 69, 0.6)' : 'rgba(0, 123, 255, 0.6)';
+            document.getElementById('hotspot-kesici-kol').style.backgroundColor = kesiciKonumu === 'AÇIK' ? 'rgba(40, 167, 69, 0.6)' : 'rgba(0, 123, 255, 0.6)';
+            document.getElementById('hotspot-toprak-kol').style.backgroundColor = topraklamaKonumu === 'KAPALI' ? 'rgba(220, 53, 69, 0.6)' : 'rgba(0, 123, 255, 0.6)'; 
+        }
+
+        // MESAJ YAZMA FONKSİYONLARI
+        function oyuncuBilgisi(mesaj) {
+            const logArea = document.getElementById('log-area');
+            logArea.innerHTML = `<div class="log-message log-success">${mesaj}</div>` + logArea.innerHTML;
+            logArea.scrollTop = 0; 
+        }
+
+        function oyuncuUyarisi(mesaj) {
+            const logArea = document.getElementById('log-area');
+            logArea.innerHTML = `<div class="log-message log-error">${mesaj}</div>` + logArea.innerHTML;
+            logArea.scrollTop = 0; 
+        }
+        
+        // TEK BUTONLA EKİPMAN TOPLAMA VE GÖRSEL DEĞİŞTİRME
+        function ekipmanlariGiymeyiDene() {
+            if (!izoleEldivenVar) {
+                // Tüm ekipmanları tek seferde giy ve ser
+                izoleEldivenVar = true;
+                yerdeIzoleHaliSerili = true;
+                baretVar = true;
+                
+                // Görseli değiştir
+                updateVisuals(true);
+                
+                oyuncuBilgisi("✅ Tüm İSG ekipmanları giyildi ve halı serildi. Manevraya başlayabilirsiniz.");
+            } else {
+                oyuncuUyarisi("Ekipmanlar zaten giyilmiş durumda.");
+            }
+            updateUI();
+        }
+
+
+        // MANEVRA FONKSİYONLARI (KURALLARIN UYGULANDIĞI YER)
+
+        // Ortak İSG Kontrolü (Tüm ekipmanların giyilmiş olması kontrolü)
+        function isgKontrolu() {
+            if (!izoleEldivenVar || !yerdeIzoleHaliSerili || !baretVar) {
+                oyuncuUyarisi("❌ MANEVRA İPTAL! YG manevrasından önce tüm İSG ekipmanlarını giymeli ve halıyı sermelisiniz.");
+                return false;
+            }
+            return true;
+        }
+        
+        function kesiciyiAcmayiDene() {
+            // İSG kontrolü
+            if (!isgKontrolu()) return;
+
+            if (kesiciKonumu === "AÇIK") {
+                oyuncuUyarisi("Kesici zaten açık.");
+                return;
+            }
+            
+            kesiciKonumu = "AÇIK";
+            oyuncuBilgisi("✅ Kesici AÇILDI. Trafo yüksüz kaldı. Şimdi **Yük Ayırıcısını** açabilirsiniz.");
+            updateUI();
+        }
+
+        function yukAyiriciyiAcmayiDene() {
+            if (yukAyiriciKonumu === "AÇIK") {
+                oyuncuUyarisi("Yük Ayırıcısı zaten açık.");
+                return;
+            }
+
+            // Kural 1: İSG Ekipmanı Kontrolü
+            if (!isgKontrolu()) return;
+
+            // Kural 2: Yük Durumu Kontrolü (YA yük altında açılmaz)
+            if (kesiciKonumu === "KAPALI") {
+                oyuncuUyarisi("❌ Yük Ayırıcısı yük altında açılamaz. Önce **Kesiciyi** açmalısınız!");
+                return;
+            }
+
+            // Başarılı Manevra
+            yukAyiriciKonumu = "AÇIK";
+            oyuncuBilgisi("✅ Yük Ayırıcısı güvenle AÇILDI. Hücre enerjisiz hale geldi. Şimdi **Topraklamayı** kapatabilirsiniz.");
+            updateUI();
+        }
+
+        function topraklamayiKapatmayiDene() {
+            if (topraklamaKonumu === "KAPALI") {
+                oyuncuUyarisi("Topraklama zaten kapalı.");
+                return;
+            }
+            
+            // Kural 1: İSG Ekipmanı Kontrolü
+            if (!isgKontrolu()) return;
+
+            // Kural 2: Kesin Enerji Kesikliği Kontrolü
+            if (yukAyiriciKonumu === "KAPALI") {
+                oyuncuUyarisi("🚨 TEHLİKE! Enerji hala kesilmedi (Yük Ayırıcısı KAPALI). Topraklama yapmadan önce enerjinin **kesildiğinden** emin olun!");
+                return;
+            }
+
+            // Başarılı Manevra
+            topraklamaKonumu = "KAPALI";
+            oyuncuBilgisi("🎉 BAŞARILI! Topraklama bıçağı güvenle KAPATILDI. Tesis artık güvendedir. **Eğitim tamamlandı!**");
+            updateUI();
+        }
+
+        // OYUN BAŞLANGICI
+        window.onload = function() {
+            updateVisuals(false); // Başlangıçta ekipsiz görseli göster
+            updateUI(); // Durum panellerini güncelle
+        };
+    </script>
+</body>
+</html>
