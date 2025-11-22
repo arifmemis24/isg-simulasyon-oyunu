@@ -3,26 +3,30 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>YG İSG Manevra Simülasyonu (NİHAİ: v10)</title>
+    <title>YG İSG Manevra Simülasyonu (NİHAİ: v11 - Mobil Uyumlu)</title>
     <style>
-        /* CSS DÜZELTMELERİ: KADRAJ SORUNUNU ÇÖZMEK İÇİN GÜNCELLENDİ */
+        /* CSS DÜZELTMELERİ: MOBİL UYUMLULUK VE KADRAJ SORUNU İÇİN GÜNCELLENDİ */
         body { 
             font-family: 'Arial', sans-serif; 
             background-color: #f4f4f9; 
             color: #333; 
             margin: 0; 
-            padding: 20px; /* Üst ve alt boşluk ekledik */
+            padding: 20px; 
             display: flex; 
-            justify-content: center; 
-            align-items: center; 
+            justify-content: center; /* Yatay ortalama */
             min-height: 100vh; 
-            overflow-y: auto; /* Dikey kaydırmaya izin verdik */
+            overflow-x: hidden; /* Yatay kaydırmayı engelledik */
+            overflow-y: auto;
         }
         
         .game-container {
             position: relative;
-            width: 900px; 
-            height: 650px; /* Yüksekliği 50px artırarak alt kısmı açtık */
+            /* MOBİL UYUMLULUK: Sabit piksel yerine max-width ve aspect-ratio kullanıldı */
+            max-width: 900px; /* Maksimum genişlik sabit kaldı */
+            width: 95%;      /* Ekranın %95'ini kullan */
+            aspect-ratio: 900 / 650; /* Görsel oranını (900x650) koruduk */
+            height: auto;    /* Yüksekliği otomatik ayarlar */
+            
             border: 2px solid #555;
             box-shadow: 0 8px 16px rgba(0,0,0,0.2);
             border-radius: 10px;
@@ -36,80 +40,102 @@
             display: block;
         }
 
-        /* Hotspotlar (Etkileşim Alanları) */
+        /* Hotspotların Boyutları ve Konumları */
+        /* Hotspot boyutlarını yüzdeye çevirerek görselle birlikte küçülmesini sağladık */
         .hotspot {
             position: absolute;
-            background-color: rgba(255, 193, 7, 0.7); /* Sarı (İkaz/Toplama) */
+            background-color: rgba(255, 193, 7, 0.7); 
             border: 1px solid rgba(255, 193, 7, 0.9);
             cursor: pointer;
             border-radius: 5px;
             color: #333;
-            font-size: 14px;
+            font-size: 1.5vw; /* Fontu ekran genişliğine göre ayarladık */
             font-weight: bold;
             text-align: center;
             line-height: 1.2;
-            padding: 8px;
+            padding: 1vw;
             box-sizing: border-box; 
             transition: background-color 0.2s;
             z-index: 50; 
+            /* Hotspot genişlik ve konumları pikselden yüzdeye çevrildi (900px genişliğe göre) */
         }
+        .manevra-hotspot {
+            background-color: rgba(0, 123, 255, 0.6); 
+            color: white;
+            z-index: 60; 
+        }
+        
+        /* TEK İSG EKİPMAN TOPLAMA ALANI KONUMU */
+        #hotspot-ekipman-al { 
+            bottom: 7.7%; /* 50px / 650px = 0.0769 */
+            left: 38.8%; /* 350px / 900px = 0.388 */
+            width: 22.2%; /* 200px / 900px = 0.222 */
+            height: 6.1%; /* 40px / 650px = 0.061 */
+            font-size: 1.3vw;
+        } 
+        
+        /* Manevra Alanları (Kollar) KONUMLARI */
+        #hotspot-ya-kol { top: 49.2%; left: 28.9%; width: 8.8%; height: 5.4%; font-size: 1.3vw; } 
+        #hotspot-toprak-kol { top: 54.6%; left: 28.9%; width: 8.8%; height: 5.4%; font-size: 1.3vw; } 
+        #hotspot-kesici-kol { top: 49.2%; left: 68.8%; width: 8.8%; height: 5.4%; font-size: 1.3vw; } 
+
+
+        /* Durum ve Log Alanları - Konumları ve Boyutları Yüzdeye Çevrildi */
+        .ui-panel {
+            position: absolute;
+            background-color: rgba(255, 255, 255, 0.9);
+            padding: 1.5vw;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+            z-index: 100;
+            font-size: 1.5vw;
+        }
+
+        #status-panel {
+            top: 2%;
+            left: 2%;
+            width: 22%;
+        }
+
+        #log-area {
+            top: 2%; 
+            right: 2%; 
+            width: 32%;
+            height: 15%;
+            overflow-y: auto;
+            border: 1px solid #ccc;
+            padding: 10px;
+        }
+        
+        /* Ekran 500px'in altına düştüğünde fontları küçült */
+        @media (max-width: 500px) {
+            .hotspot {
+                font-size: 3vw;
+                padding: 10px;
+            }
+            .ui-panel {
+                font-size: 3vw;
+                padding: 5px;
+            }
+            #status-panel {
+                width: 30%;
+            }
+            #log-area {
+                width: 45%;
+                height: 20%;
+            }
+        }
+        
+        /* Eski CSS stillerinin geri kalanı */
         .hotspot:hover {
             background-color: rgba(255, 193, 7, 1);
         }
         .hotspot.hidden {
             display: none !important;
         }
-        .manevra-hotspot {
-            background-color: rgba(0, 123, 255, 0.6); /* Mavi (Manevra) */
-            color: white;
-            z-index: 60; 
-        }
         .manevra-hotspot:hover {
             background-color: rgba(0, 123, 255, 0.9);
         }
-
-        /* Hotspotların Konumları (Görsel ve Kadraj Uyumlu) */
-        /* TEK İSG EKİPMAN TOPLAMA ALANI */
-        #hotspot-ekipman-al { 
-            bottom: 50px; /* Butonu 50px yukarı taşıdık */
-            left: 350px; 
-            width: 200px; 
-            height: 40px; 
-        } 
-        
-        /* Manevra Alanları (Kollar) */
-        #hotspot-ya-kol { top: 320px; left: 260px; width: 80px; height: 35px; } 
-        #hotspot-toprak-kol { top: 355px; left: 260px; width: 80px; height: 35px; } 
-        #hotspot-kesici-kol { top: 320px; left: 620px; width: 80px; height: 35px; } 
-
-
-        /* Durum ve Log Alanları */
-        .ui-panel {
-            position: absolute;
-            background-color: rgba(255, 255, 255, 0.9);
-            padding: 10px;
-            border-radius: 8px;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
-            z-index: 100;
-        }
-
-        #status-panel {
-            top: 10px;
-            left: 10px;
-            width: 200px;
-        }
-
-        #log-area {
-            top: 10px; 
-            right: 10px; 
-            width: 300px;
-            max-width: 300px;
-            height: 100px;
-            overflow-y: auto;
-            border: 1px solid #ccc;
-            padding: 5px;
-        }
-
         .log-message { margin-top: 5px; padding: 5px; border-radius: 3px; font-weight: bold; }
         .log-success { background-color: #d4edda; color: #155724; border-color: #c3e6cb; }
         .log-error { background-color: #f8d7da; color: #721c24; border-color: #f5c6cb; }
